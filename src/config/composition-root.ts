@@ -1,7 +1,31 @@
 import type { ProductDeps } from '../app/product-service';
+import { FakeProductService } from '../infra/fake-product-service';
 import { HttpProductService } from '../infra/http-product-service';
 
 export function createProductDeps(): ProductDeps {
+  if (import.meta.env.VITE_USE_FAKE_SERVICE === 'true') {
+    return {
+      productService: new FakeProductService([
+        {
+          id: 'notebook',
+          name: 'A5 Notebook',
+          pricePence: 499,
+          description: 'An A5 notebook with lined pages.',
+        },
+        {
+          id: 'pen-set',
+          name: 'Gel Pen Set',
+          pricePence: 650,
+        },
+        {
+          id: 'desk-organiser',
+          name: 'Desk Organiser',
+          description: 'A wooden tray with three compartments.',
+        },
+      ]),
+    };
+  }
+
   let baseUrl: URL;
   try {
     // Default to the local Functions host when the setting is absent.
