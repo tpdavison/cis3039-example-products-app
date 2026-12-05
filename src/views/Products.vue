@@ -1,15 +1,59 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import ProductForm from '@/components/ProductForm.vue';
+import ProductList from '@/components/ProductList.vue';
 import { useProducts } from '@/composables/use-products';
+import type { Product, ProductInput } from '@/domain/product';
 
-const { products, loading, error, fetchProducts } = useProducts();
+const {
+  products,
+  loading,
+  error,
+  loaded,
+  fetchProducts,
+  saving,
+  saveError,
+  validationIssues,
+  saveProduct,
+} = useProducts();
 
 onMounted(() => {
   fetchProducts();
 });
 
-const formatPrice = (p?: number) =>
-  p === undefined ? '—' : `£${(p / 100).toFixed(2)}`;
+const productForm = useTemplateRef('productForm');
+const savedMessage = ref<string | null>(null);
+const existingIds = computed(() => products.value.map((p) => p.id));
+
+// Edits need the current list, so the form waits for a successful load and
+// stays disabled while a load or save is in progress.
+const formDisabled = computed(
+  () => saving.value || loading.value || !loaded.value,
+);
+const formDisabledMessage = computed(() =>
+  !loaded.value && !loading.value
+    ? 'You can add or update products once the list has loaded.'
+    : null,
+);
+
+const clearFeedback = () => {
+  savedMessage.value = null;
+  saveError.value = null;
+  validationIssues.value = [];
+};
+
+const editProduct = (product: Product) => {
+  clearFeedback();
+  productForm.value?.edit(product);
+};
+
+const save = async (input: ProductInput) => {
+  savedMessage.value = null;
+  if (await saveProduct(input)) {
+    productForm.value?.reset();
+    savedMessage.value = `“${input.name}” has been saved.`;
+  }
+};
 </script>
 
 <template>
@@ -19,21 +63,30 @@ const formatPrice = (p?: number) =>
     <div v-if="loading" class="loading" role="status">Loading products…</div>
     <div v-else-if="error" class="error" role="alert">
       <p>Error: {{ error }}</p>
-      <button @click="fetchProducts(true)">Retry</button>
+      <button :disabled="saving" @click="fetchProducts(true)">Retry</button>
     </div>
     <div v-else-if="products.length === 0" class="empty">
       No products found.
     </div>
+    <ProductList
+      v-else
+      :products="products"
+      :disabled="saving"
+      @edit="editProduct"
+    />
 
-    <ul v-else class="list">
-      <li v-for="p in products" :key="p.id" class="card">
-        <div class="row">
-          <strong class="name">{{ p.name }}</strong>
-          <span class="price">{{ formatPrice(p.pricePence) }}</span>
-        </div>
-        <p v-if="p.description" class="desc">{{ p.description }}</p>
-      </li>
-    </ul>
+    <ProductForm
+      ref="productForm"
+      :existing-ids="existingIds"
+      :disabled="formDisabled"
+      :disabled-message="formDisabledMessage"
+      :saving="saving"
+      :save-error="saveError"
+      :saved-message="savedMessage"
+      :validation-issues="validationIssues"
+      @save="save"
+      @clear="clearFeedback"
+    />
   </div>
 </template>
 
@@ -42,35 +95,6 @@ const formatPrice = (p?: number) =>
   max-width: 960px;
   margin: 0 auto;
   padding: 2rem;
-}
-.list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1rem;
-}
-.card {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 1rem;
-  background: white;
-}
-.row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.name {
-  color: #1f2937;
-}
-.price {
-  color: #065f46;
-  font-weight: 600;
-}
-.desc {
-  color: #6b7280;
-  margin-top: 0.5rem;
 }
 .loading,
 .error,
