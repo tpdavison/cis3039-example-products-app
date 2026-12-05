@@ -1,5 +1,5 @@
 import type { ProductService } from '../app/product-service';
-import type { Product } from '../domain/product';
+import type { Product, ProductInput } from '../domain/product';
 
 export type HttpClient = (
   input: RequestInfo | URL,
@@ -42,6 +42,36 @@ export class HttpProductService implements ProductService {
     }
     return products;
   }
+
+  async upsertProduct(input: ProductInput): Promise<Product> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    };
+
+    // The service takes the ID in the body and creates or replaces by it.
+    const response = await this.http(this.productsUrl, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        id: input.id,
+        name: input.name,
+        pricePence: input.pricePence,
+        description: input.description,
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Product API request failed with status ${response.status}`,
+      );
+    }
+
+    const stored = decodeProduct(await response.json());
+    if (stored.id !== input.id) {
+      throw new Error('Product API returned a different product ID');
+    }
+    return stored;
+  }
 }
 
 function decodeProduct(value: unknown): Product {
@@ -49,7 +79,7 @@ function decodeProduct(value: unknown): Product {
     throw new Error('Product API returned an invalid product record');
   }
 
-  // These are wire-shape checks for a read-only projection, not editing rules.
+  // These are wire-shape checks, not editing rules (see validateProductInput).
   const { id, name, pricePence, description } = value;
   if (
     typeof id !== 'string' ||
